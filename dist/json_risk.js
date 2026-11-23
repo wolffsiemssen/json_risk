@@ -7122,7 +7122,7 @@ JsonRisk.adaptive_gauss_kronrod = function (
     const s = str.toLowerCase();
     if (s.endsWith("atm")) return 0; //ATM surface
     const n = s.match(/([+-][0-9]+)bp$/); //find number in name, convention is NAME+100BP, NAME-50BP
-    if (n.length < 2) return null;
+    if (!n || n.length < 2) return null;
     return n[1] / 10000;
   };
 
