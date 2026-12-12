@@ -233,6 +233,16 @@ if (typeof module === "object" && typeof exports !== "undefined") {
           [3, 3, 4, 5, 5],
         ],
       },
+      expiryterm_0bp: {
+        type: "bachelier",
+        expiries: [1, 2, 3],
+        terms: [-0.01, 0, 0.01, 0.02, 0.03],
+        values: [
+          [0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0],
+        ],
+      },
     },
   };
 }

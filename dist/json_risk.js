@@ -815,6 +815,11 @@ JsonRisk.nonempty_string_or_throw = function (input, message) {
       const disc_curve = params.get_curve(leg.disc_curve);
       const spread_curve =
         leg.spread_curve != "" ? params.get_curve(leg.spread_curve) : null;
+
+      JsonRisk.nonempty_string_or_throw(
+        this.#fwd_curve,
+        "CallableBond: no forward curve specified, make sure to populate 'fwd_curve' on instrument level",
+      );
       const fwd_curve = params.get_curve(this.#fwd_curve);
 
       //get basket swaptions for all future call dates
@@ -831,6 +836,11 @@ JsonRisk.nonempty_string_or_throw = function (input, message) {
 
       if (null == this.#hull_white_volatility) {
         //calibrate lgm model - returns xi for non-expired swaptions only
+        JsonRisk.nonempty_string_or_throw(
+          this.#surface,
+          "CallableBond: no volatility surface specified, make sure to populate 'surface' on instrument level",
+        );
+
         const surface = params.get_surface(this.#surface);
 
         lgm.calibrate(basket, disc_curve, fwd_curve, surface);
@@ -875,8 +885,8 @@ JsonRisk.nonempty_string_or_throw = function (input, message) {
 
     add_deps_impl(deps) {
       this.legs[0].add_deps(deps);
-      deps.add_curve(this.#fwd_curve);
-      deps.add_surface(this.#surface);
+      if ("" != this.#fwd_curve) deps.add_curve(this.#fwd_curve);
+      if ("" != this.#surface) deps.add_surface(this.#surface);
     }
   }
 
@@ -2652,6 +2662,73 @@ JsonRisk.nonempty_string_or_throw = function (input, message) {
       spread_curve: JsonRisk.string_or_empty(obj.spread_curve),
       residual_spread: JsonRisk.number_or_null(obj.residual_spread) || 0.0,
     };
+  };
+}
+{
+  function simple(rates, year_fractions, spread) {
+    let result = 0.0;
+    for (let i = 0; i < rates.length; i++) {
+      result += (rates[i] + spread) * year_fractions[i];
+    }
+    return result;
+  }
+
+  function straight(rates, year_fractions, spread) {
+    let result = 1.0;
+    for (let i = 0; i < rates.length; i++) {
+      result *= 1.0 + (rates[i] + spread) * year_fractions[i];
+    }
+    return result - 1.0;
+  }
+
+  function flat(rates, year_fractions, spread) {
+    let result = 0.0;
+    let flat_accrued = 0.0;
+    for (let i = 0; i < rates.length; i++) {
+      const rate = rates[i];
+      const yf = year_fractions[i];
+
+      // Accrue current-period floating rate and spread.
+      result += (rate + spread) * yf;
+
+      // accrue without spread on previously accrued amount (zero in first period)
+      result += rate * yf * flat_accrued;
+
+      // update flat accrued for next period
+      flat_accrued = result;
+    }
+    return result;
+  }
+
+  function spread_exclusive(rates, year_fractions, spread) {
+    let result = 1.0;
+    let total_yf = 0.0;
+    for (let i = 0; i < rates.length; i++) {
+      const yf = year_fractions[i];
+      result *= 1.0 + rates[i] * yf;
+      total_yf += yf;
+    }
+    return result - 1.0 + spread * total_yf;
+  }
+
+  JsonRisk.make_index_compounding = function (str) {
+    if (!(str instanceof String) && typeof str !== "string") return simple; //default
+    if ("" === str) return simple; // default
+    switch (str.toLowerCase().replaceAll(" ", "").replaceAll("_", "")) {
+      case "simple":
+        return simple;
+      case "straight":
+        return straight;
+      case "flat":
+        return flat;
+      case "ex":
+      case "spreadex":
+      case "spreadexclusive":
+        return spread_exclusive;
+      default:
+        //fail if invalid string was supplied
+        throw new Error("make_index_compounding: invalid input " + str);
+    }
   };
 }
 {
@@ -7045,7 +7122,7 @@ JsonRisk.adaptive_gauss_kronrod = function (
     const s = str.toLowerCase();
     if (s.endsWith("atm")) return 0; //ATM surface
     const n = s.match(/([+-][0-9]+)bp$/); //find number in name, convention is NAME+100BP, NAME-50BP
-    if (n.length < 2) return null;
+    if (!n || n.length < 2) return null;
     return n[1] / 10000;
   };
 
